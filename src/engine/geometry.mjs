@@ -326,10 +326,15 @@ export function wholeModelGeometry(model, files, { livery = {}, profile = {} } =
     // ksPerPixelNM, which has one. Merged, whichever contributed more
     // triangles would lend the other its shape.
     const relief = traits.normalMap ?? '';
+    // And whether it blends, for a part with no texture to draw. A group
+    // blends if any of its meshes does, and a blended group with nothing to
+    // draw is skipped: the Volvo S40's opaque rims shared this group with a
+    // blended badge on another sheet, and its wheels went with the badge.
+    const pass = file === null && !detail && traits.blends ? 'blend' : '';
     const key = detail
       ? ['detail', detail.diffuse, detail.detail, detail.mult,
         detail.normal ?? '', detail.normalBlend, relief, lod ?? ''].join('\u0000')
-      : ['file', file ?? '', relief, lod ?? ''].join('\u0000');
+      : ['file', file ?? '', relief, lod ?? '', pass].join('\u0000');
     if (!leftover.has(key)) {
       leftover.set(key, {
         meshes: [],

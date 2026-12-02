@@ -2538,6 +2538,33 @@ test('unpainted meshes are grouped by their own texture, not lumped together', a
     'and the painted one is still its own group');
 });
 
+test('an opaque part with no texture to draw is drawn gray, not dropped with a blended one beside it', async () => {
+  // A MultiMap diffuse is not drawn as the surface, so such parts group by
+  // having none, and a group blends if any of its meshes does. The Volvo S40's
+  // opaque rims shared that group with a blended badge on another sheet, and a
+  // blended group with nothing to draw is skipped: the wheels had no rims.
+  const { wholeModelGeometry } = await import('../src/engine/geometry.mjs');
+  const stride = 32, verts = stride * 6;
+  const buf = Buffer.alloc(verts + 12);
+  for (let i = 0; i < 6; i++) buf.writeFloatLE(i % 3, i * stride);
+  for (let m = 0; m < 2; m++) for (let k = 0; k < 3; k++) buf.writeUInt16LE(k, verts + m * 6 + k * 2);
+  const mesh = (i, name) => ({
+    name, path: `FBX: car.fbx/root/${name}`, materialId: i, vertexCount: 3, vertexStart: i * 3 * stride, stride,
+    indexCount: 3, indexStart: verts + i * 6, world: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+  });
+  const model = {
+    buf,
+    meshes: [mesh(0, 'RIM_LF'), mesh(1, 'BADGE')],
+    materials: [
+      { shader: 'ksPerPixelMultiMap', slots: { txDiffuse: 'rim.dds' } },
+      { shader: 'ksPerPixelMultiMap', alphaBlendMode: 1, slots: { txDiffuse: 'misc.dds' } },
+    ],
+  };
+  const untextured = wholeModelGeometry(model, []).groups.filter((x) => x.role === null && x.file === null);
+  assert.deepEqual(untextured.map((x) => [x.blend, x.count]).sort(), [[false, 3], [true, 3]],
+    'the rim in an opaque group of its own, which is drawn, and the badge in a blended one');
+});
+
 test('the whole-car preview answers about the design it was sent', async () => {
   // The one view whose job is to show the whole thing was asking with the fit
   // alone, so the server rendered the livery ON DISK: every unsaved edit
