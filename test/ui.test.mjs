@@ -4526,11 +4526,12 @@ test('one shiny material on a sheet does not turn the whole car to glass', async
     bodyMesh: tri('glass_1', 0),
     extraMeshes: [tri('glass_2', 0), tri('seal', 1)],
   }));
-  const [pane] = wholeModelGeometry(windows, [{ role: 'body', file: 'body.dds' }]).groups;
+  // The opaque seal is a group of its own: drawn blended, it would be drawn
+  // through the sheet's alpha, which on most materials is a mask.
+  const groups = wholeModelGeometry(windows, [{ role: 'body', file: 'body.dds' }]).groups;
+  const pane = groups.find((g) => g.blend);
   assert.equal(pane.glass, true);
-  assert.equal(pane.blend, true,
-    'and blending still takes ANY mesh in the group: drawn opaque, a blended ' +
-    'mesh is a black slab, while an opaque one drawn blended merely sorts oddly');
+  assert.deepEqual(groups.map((g) => [g.blend, g.count]).sort(), [[false, 3], [true, 6]]);
 });
 
 test('a reflective material is glass only where the model says it composites', async () => {
@@ -4827,7 +4828,8 @@ test('a cutout group carries its threshold, and a blended one does not', async (
       bodyMesh: tri('m0', ids[0]),
       extraMeshes: ids.slice(1).map((id, i) => tri(`m${i + 1}`, id)),
     }));
-    return wholeModelGeometry(model, [{ role: 'body', file: 'body.dds' }]).groups[0];
+    const groups = wholeModelGeometry(model, [{ role: 'body', file: 'body.dds' }]).groups;
+    return groups.find((g) => g.blend) ?? groups[0];
   };
 
   const grille = groupOf([{ name: 'CAR_Griglia', shader: 'ksPerPixelAT_NM', alphaTested: 1 }], [0]);

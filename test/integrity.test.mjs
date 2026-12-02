@@ -2538,6 +2538,32 @@ test('unpainted meshes are grouped by their own texture, not lumped together', a
     'and the painted one is still its own group');
 });
 
+test('a painted sheet worn by an opaque part and a blended one is drawn as two groups', async () => {
+  // A group blends if any of its meshes does, and an opaque part drawn in the
+  // blended pass is drawn through its texture's alpha, a mask on most
+  // materials: painting the Volvo S40's misc sheet blacked out its headlight
+  // reflectors, grouped with the blended headlight glass.
+  const { wholeModelGeometry } = await import('../src/engine/geometry.mjs');
+  const stride = 32, verts = stride * 6;
+  const buf = Buffer.alloc(verts + 12);
+  for (let i = 0; i < 6; i++) buf.writeFloatLE(i % 3, i * stride);
+  for (let m = 0; m < 2; m++) for (let k = 0; k < 3; k++) buf.writeUInt16LE(k, verts + m * 6 + k * 2);
+  const mesh = (i, name) => ({
+    name, path: `FBX: car.fbx/root/${name}`, materialId: i, vertexCount: 3, vertexStart: i * 3 * stride, stride,
+    indexCount: 3, indexStart: verts + i * 6, world: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+  });
+  const model = {
+    buf,
+    meshes: [mesh(0, 'HL_CLUSTER'), mesh(1, 'HL_GLASS')],
+    materials: [
+      { shader: 'ksPerPixel', slots: { txDiffuse: 'misc.dds' } },
+      { shader: 'ksPerPixel', alphaBlendMode: 1, slots: { txDiffuse: 'misc.dds' } },
+    ],
+  };
+  const painted = wholeModelGeometry(model, [{ role: 'misc', file: 'misc.dds' }]).groups.filter((g) => g.role === 'misc');
+  assert.deepEqual(painted.map((g) => [g.blend, g.count]).sort(), [[false, 3], [true, 3]]);
+});
+
 test('a MultiMap part wears its own diffuse, and a bake under a detail layer is drawn as the two', async () => {
   // MultiMap is the everyday shader for rims, grilles and lights, whose
   // diffuse is the part's color; distrusted wholesale, the Volvo S40's rims

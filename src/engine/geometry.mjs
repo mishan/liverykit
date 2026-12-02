@@ -95,10 +95,10 @@ export function wholeModelGeometry(model, files, { livery = {}, profile = {} } =
       const num = (v) => (Number.isFinite(v) ? v : null);
 
       // Whether this group composites, as the MODEL states it — see `blends`.
-      // A group is one draw call and one texture, and in practice one shader,
-      // but `some` rather than `every`: a blended mesh drawn in the opaque pass
-      // is a black slab and an opaque one drawn in the blended pass merely
-      // sorts oddly. Wrong in the cheaper direction.
+      // Every mesh in a group agrees, since groups are split by it: an opaque
+      // part drawn in the blended pass is drawn through its texture's alpha,
+      // which on most materials is a mask, and a blended one drawn opaque is
+      // a black slab.
       const blend = meshes.some((m) => meshTraits(model, m).blends);
       groups.push({
         ...group, start, count: indices.length - start, blend,
@@ -265,14 +265,20 @@ export function wholeModelGeometry(model, files, { livery = {}, profile = {} } =
     // be able to leave one of the two out. A painted role spanning both — this
     // car's steering wheel does — becomes two groups wearing the same texture,
     // which costs a draw call and keeps the choice available.
+    // And by whether each mesh blends: a group blends if any of its meshes
+    // does, and an opaque part drawn in the blended pass is drawn through
+    // its texture's alpha, which on most materials is a mask and not cover.
+    // The Volvo S40's headlight reflectors, on the misc sheet with its
+    // blended headlight glass, went black when the sheet was painted.
     const byLod = new Map();
     for (const m of meshes) {
-      const lod = meshTraits(model, m).lod;
-      if (!byLod.has(lod)) byLod.set(lod, []);
-      byLod.get(lod).push(m);
+      const key = `${meshTraits(model, m).lod}\u0000${meshTraits(model, m).blends}`;
+      if (!byLod.has(key)) byLod.set(key, []);
+      byLod.get(key).push(m);
     }
-    for (const lod of [...byLod.keys()].sort((a, b) => String(a).localeCompare(String(b)))) {
-      emit(byLod.get(lod), { role, file, lod });
+    for (const key of [...byLod.keys()].sort()) {
+      const group = byLod.get(key);
+      emit(group, { role, file, lod: meshTraits(model, group[0]).lod });
     }
   }
   // Whatever is left: glass, the number plates, the Lumirank panel, the mirrors.
@@ -326,14 +332,14 @@ export function wholeModelGeometry(model, files, { livery = {}, profile = {} } =
     // ksPerPixelNM, which has one. Merged, whichever contributed more
     // triangles would lend the other its shape.
     const relief = traits.normalMap ?? '';
-    // And whether it blends, for a part with no texture to draw. A group
-    // blends if any of its meshes does, and a blended group with nothing to
-    // draw is skipped: the Volvo S40's opaque rims shared this group with a
-    // blended badge on another sheet, and its wheels went with the badge.
-    const pass = file === null && !detail && traits.blends ? 'blend' : '';
+    // And whether it blends, as a painted surface's parts are split above.
+    // A blended group with nothing to draw is also skipped: the Volvo S40's
+    // opaque rims shared one with a blended badge on another sheet, and its
+    // wheels went with the badge.
+    const pass = traits.blends ? 'blend' : '';
     const key = detail
       ? ['detail', detail.diffuse, detail.detail, detail.mult,
-        detail.normal ?? '', detail.normalBlend, relief, lod ?? ''].join('\u0000')
+        detail.normal ?? '', detail.normalBlend, relief, lod ?? '', pass].join('\u0000')
       : ['file', file ?? '', relief, lod ?? '', pass].join('\u0000');
     if (!leftover.has(key)) {
       leftover.set(key, {
