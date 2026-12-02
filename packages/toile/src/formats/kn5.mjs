@@ -23,9 +23,14 @@ export function materialTraits(model, materialId) {
     discardsClear: discardsClear(mat),
     damage: damageOnly(mat?.shader),
     // The texture in the paint slot, and whether the shader draws it as the
-    // surface's color rather than mixing it in.
+    // surface's color rather than mixing it in. ac-kn5 distrusts every
+    // MultiMap diffuse, but the family is the everyday shader for rims,
+    // grilles, lights and mechanicals, whose diffuse is the part's own color;
+    // the one it is not is a bake under a detail layer, which `detail` draws.
+    // Distrusting the rest drew the Volvo S40's rims and grille, and most of
+    // the NSX GT3's mechanicals, a flat gray.
     diffuse: mat?.slots?.txDiffuse ?? null,
-    trustworthy: trustworthyDiffuse(mat?.shader),
+    trustworthy: trustworthyDiffuse(mat?.shader) || detailLayer(mat) === null,
     detail: detailLayer(mat),
     normalMap: baseNormal(mat),
   };

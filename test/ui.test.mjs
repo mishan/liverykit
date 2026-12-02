@@ -3690,7 +3690,7 @@ test('the whole car comes down grouped by the working design, so a rim painted s
   const modelPath = join(dir, 'fixture.kn5');
   await writeFile(modelPath, carKn5({
     wrapped: [{ name: 'RIM_LF', meshes: [rim] }],
-    materials: [{ name: 'BodyMat' }, { name: 'Rim', shader: 'ksPerPixelMultiMap', slots: { txDiffuse: 'rim.dds', txDetail: 'metal.dds' } }],
+    materials: [{ name: 'BodyMat' }, { name: 'Rim', shader: 'ksPerPixelMultiMap', slots: { txDiffuse: 'rim.dds', txDetail: 'metal.dds' }, props: { useDetail: 1, detailUVMultiplier: 50 } }],
     extraTextures: [{ name: 'rim.dds' }],
   }));
   const profile = await profileFromKn5(modelPath, { id: 'fixture_car', log: () => {} });

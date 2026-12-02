@@ -2538,11 +2538,37 @@ test('unpainted meshes are grouped by their own texture, not lumped together', a
     'and the painted one is still its own group');
 });
 
+test('a MultiMap part wears its own diffuse, and a bake under a detail layer is drawn as the two', async () => {
+  // MultiMap is the everyday shader for rims, grilles and lights, whose
+  // diffuse is the part's color; distrusted wholesale, the Volvo S40's rims
+  // and grille drew a flat gray. The one whose diffuse is not the surface is
+  // an occlusion bake under a tiling detail, which is drawn as both layers.
+  const { wholeModelGeometry } = await import('../src/engine/geometry.mjs');
+  const stride = 32, verts = stride * 6;
+  const buf = Buffer.alloc(verts + 12);
+  for (let i = 0; i < 6; i++) buf.writeFloatLE(i % 3, i * stride);
+  for (let m = 0; m < 2; m++) for (let k = 0; k < 3; k++) buf.writeUInt16LE(k, verts + m * 6 + k * 2);
+  const mesh = (i, name) => ({
+    name, path: `FBX: car.fbx/root/${name}`, materialId: i, vertexCount: 3, vertexStart: i * 3 * stride, stride,
+    indexCount: 3, indexStart: verts + i * 6, world: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+  });
+  const model = {
+    buf,
+    meshes: [mesh(0, 'RIM_LF'), mesh(1, 'DOOR_CARD')],
+    materials: [
+      { shader: 'ksPerPixelMultiMap', slots: { txDiffuse: 'rim.dds', txMaps: 'rim_map.dds', txDetail: 'white.dds' }, props: { useDetail: 0 } },
+      { shader: 'ksPerPixelMultiMap', slots: { txDiffuse: 'occlusion.dds', txDetail: 'carbon.dds' }, props: { useDetail: 1, detailUVMultiplier: 60 } },
+    ],
+  };
+  const groups = wholeModelGeometry(model, []).groups.map((g) => [g.file, g.detail ? `${g.detail.diffuse} x ${g.detail.detail}` : null]);
+  assert.deepEqual(groups.sort(), [[null, 'occlusion.dds x carbon.dds'], ['rim.dds', null]]);
+});
+
 test('an opaque part with no texture to draw is drawn gray, not dropped with a blended one beside it', async () => {
-  // A MultiMap diffuse is not drawn as the surface, so such parts group by
-  // having none, and a group blends if any of its meshes does. The Volvo S40's
-  // opaque rims shared that group with a blended badge on another sheet, and a
-  // blended group with nothing to draw is skipped: the wheels had no rims.
+  // Parts with no texture to draw group together, and a group blends if any
+  // of its meshes does. The Volvo S40's opaque rims shared that group with a
+  // blended badge on another sheet, and a blended group with nothing to draw
+  // is skipped: the wheels had no rims.
   const { wholeModelGeometry } = await import('../src/engine/geometry.mjs');
   const stride = 32, verts = stride * 6;
   const buf = Buffer.alloc(verts + 12);
@@ -2556,8 +2582,8 @@ test('an opaque part with no texture to draw is drawn gray, not dropped with a b
     buf,
     meshes: [mesh(0, 'RIM_LF'), mesh(1, 'BADGE')],
     materials: [
-      { shader: 'ksPerPixelMultiMap', slots: { txDiffuse: 'rim.dds' } },
-      { shader: 'ksPerPixelMultiMap', alphaBlendMode: 1, slots: { txDiffuse: 'misc.dds' } },
+      { shader: 'ksPerPixel', slots: {} },
+      { shader: 'ksPerPixel', alphaBlendMode: 1, slots: {} },
     ],
   };
   const untextured = wholeModelGeometry(model, []).groups.filter((x) => x.role === null && x.file === null);
